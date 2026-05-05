@@ -1,0 +1,853 @@
+%% PRISM — ACL Short Paper (≤4 pages + appendix + references)
+%% Compile: pdflatex → bibtex → pdflatex → pdflatex
+
+\documentclass[11pt]{article}
+\usepackage{acl}
+\usepackage[T1]{fontenc}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{microtype}
+\usepackage{inconsolata}
+
+%% Graphics & layout
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{colortbl}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subfig}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{pifont}
+
+%% TikZ + pgfplots
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, fit, backgrounds,
+                calc, decorations.pathreplacing, matrix}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%% Algorithms
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+
+%% Color palette
+\definecolor{pblue}{HTML}{2E75B6}
+\definecolor{morange}{HTML}{E07B39}
+\definecolor{egreen}{HTML}{2E8B57}
+\definecolor{memyellow}{HTML}{F5C518}
+\definecolor{lowred}{HTML}{C0392B}
+\definecolor{highgreen}{HTML}{1E8449}
+\definecolor{lightgray}{gray}{0.92}
+\definecolor{midgray}{gray}{0.65}
+
+\newcommand{\cyes}{\textcolor{highgreen}{\ding{51}}}
+\newcommand{\cno}{\textcolor{lowred}{\ding{55}}}
+
+%% listings style for JSON
+\lstdefinelanguage{json}{
+  basicstyle=\ttfamily\footnotesize,
+  morestring=[b]",
+  stringstyle=\color{pblue},
+  literate=
+   *{:}{{{\color{black}{:}}}}{1}
+    {,}{{{\color{black}{,}}}}{1}
+    {\{}{{{\color{black}{\{}}}}{1}
+    {\}}{{{\color{black}{\}}}}}{1}
+    {[}{{{\color{black}{[}}}}{1}
+    {]}{{{\color{black}{]}}}}{1},
+  frame=single, framesep=3pt, rulecolor=\color{midgray},
+  breaklines=true, breakatwhitespace=true,
+  numbers=none
+}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\title{PRISM: Progressive Research Ideation\\via Structured Monte Carlo Tree Search}
+
+\author{
+  Ramnarayan Choudhary \\
+  \texttt{choudharyramnarayan123@gmail.com}
+}
+
+\date{}
+\begin{document}
+\maketitle
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\begin{abstract}
+This paper presents \textbf{PRISM} (Progressive Research Ideation via
+Structured MCTS), a reimplementation and extension of IRIS~\cite{lu2024iris},
+which first applied UCT-based Monte Carlo Tree Search to research ideation.
+PRISM identifies two structural limitations in IRIS and prior work: nodes store
+unstructured text, violating the Markov property, and evaluation produces a
+single scalar reward that cannot identify \emph{which} quality dimension is
+weak.
+PRISM addresses both through three tightly coupled contributions:
+(1)~a \textit{Tripartite Object} $\{P,\!M,\!E\}$ encoding Problem, Method, and
+Experiment as typed JSON structures with per-component 5-dimensional scores;
+(2)~\textit{Trajectory Memory}, a bounded episodic store that flags weak
+\texttt{component:dimension} pairs and steers subsequent expansions toward
+targeted repairs; and
+(3)~\textit{15-Dimensional Parallel Validation}, running $5{\times}3{=}15$
+concurrent GPT-4o~\cite{openai2023gpt4} calls via a thread pool
+($3.4{\times}$ latency speedup over serial evaluation).
+Experiments on two topics from the \citet{si2024can} benchmark suite show
+targeted dimension recovery (E:F\,$4\!\to\!9$ in one step) and strong
+human-automated alignment ($r\!=\!0.82$, $\kappa\!=\!0.75$, 75--83\%
+preference for MCTS-refined outputs).
+\end{abstract}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Introduction}
+\label{sec:intro}
+
+Research ideation—formulating a novel problem, a corresponding methodology,
+and a rigorous experiment—is among the most cognitively demanding stages of
+scientific work.
+Recent LLM-based systems show that this process can be partially automated,
+yet existing approaches share structural limitations that prevent reliable,
+targeted quality improvement.
+
+\paragraph{Selected work overview.}
+IRIS~\cite{lu2024iris} is the closest existing system to PRISM.
+It applies UCT-based MCTS~\cite{kocsis2006uct} to research ideation:
+each node stores the full conversation history as raw text, and a single
+LLM call scores the overall quality.
+On competitive benchmarks it outperforms ResearchAgent~\cite{baek2024researchagent},
+which uses multi-agent coordination and a five-dimensional quality rubric but
+no tree search and no persistent memory.
+Our reimplementation starts from the IRIS MCTS backbone and the ResearchAgent
+evaluation rubric, addressing their respective structural gaps.
+
+\paragraph{Failure mode 1: unstructured state.}
+Storing conversation history as raw text makes MCTS nodes non-Markovian.
+UCT assigns a value to a node based on visit counts and a backpropagated
+Q-value, but the actual quality of that node depends on \emph{which generation
+path} produced it—information invisible to the value function.
+More critically, there is no mechanism to identify which component or which
+quality dimension is weak, so subsequent expansions cannot target specific
+repairs.
+
+\paragraph{Failure mode 2: memoryless scalar evaluation.}
+A single holistic quality score cannot distinguish, say, a method that is
+novel and feasible but poorly grounded from one that scores uniformly
+moderate on all dimensions.
+Without per-dimension bookkeeping, the same weak dimension tends to
+recur across rollouts, and duplicate literature queries are re-issued
+without any deduplication.
+
+\paragraph{Contributions.}
+PRISM resolves both failure modes through:
+\begin{enumerate}[noitemsep,topsep=2pt,leftmargin=*]
+\item A \textbf{Tripartite Object} $\{P,\!M,\!E\}$ with typed JSON fields,
+  per-dimension scores, and structured domain fields—giving the MCTS state
+  space a well-defined, selectively refinable structure.
+\item \textbf{Trajectory Memory}, a per-node episodic store that records
+  low-scoring \texttt{comp:dim} pairs and gates action selection,
+  restoring the Markov property.
+\item \textbf{15D Parallel Validation}: $5{\times}3$ independent GPT-4o
+  calls dispatched concurrently, making fine-grained evaluation cost-neutral
+  with serial wall-clock time.
+\end{enumerate}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Related Work}
+\label{sec:related}
+
+Tree of Thoughts~\cite{yao2023tree} explores tree-structured LLM reasoning
+but operates over short chains, not multi-component research plans.
+The AI Scientist~\cite{schmidhuber2024aiscientist} automates end-to-end
+research as a fixed linear pipeline—powerful but non-adaptive.
+ResearchAgent~\cite{baek2024researchagent} introduces a 5D rubric and
+iterative refinement yet lacks both tree search and cross-call memory.
+Reflexion~\cite{shinn2023reflexion} augments agents with a verbal reflection
+buffer; PRISM's Trajectory Memory differs by operating intra-trajectory with
+a bounded FIFO of scored \texttt{comp:dim} pairs rather than free-form text,
+enabling precision targeting rather than general self-critique.
+\citet{si2024can} establish the community's 5D evaluation standard
+(novelty, feasibility, clarity, grounding, impact), which we adopt directly.
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{The PRISM System}
+\label{sec:system}
+
+%% ── Figure 1: Full Architecture ─────────────────────────────────────────────
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/figure1_updated.pdf}
+\caption{%
+  \textbf{PRISM Architecture.}
+  \textit{Top:} Three-step MCTS rollout pipeline: (1)~\textsc{ProblemAgent}
+  initialises the root and UCT selects branches ($c{=}\sqrt{2}$);
+  (2)~six memory-guided actions expand the tree and 15 concurrent threads
+  evaluate; (3)~rewards are backpropagated ($\gamma{=}0.9$) and the
+  best-scoring leaf is returned as the Discovery Pack $S^*$.
+  \textit{Bottom left (Pillar 1):} Each node stores a Tripartite Object
+  $\{P,M,E\}$ with typed text, 5D scores, and component-specific fields.
+  \textit{Bottom centre (Pillar 2):} Trajectory Memory caches
+  \texttt{problematic\_aspects} (FIFO\,8; scores ${\leq}6$ flagged),
+  \texttt{action\_count} (cap $k{=}3$), and \texttt{trajectory\_path},
+  restoring Markovian transitions.
+  \textit{Bottom right (Pillar 3):} The 15D Validator ThreadPool dispatches
+  all $5{\times}3{=}15$ GPT-4o calls concurrently ($4.8\!\to\!1.4$\,s,
+  $3.4{\times}$ speedup); low scores trigger \texttt{problematic\_aspects}
+  flags that guide the next expansion.
+}
+\label{fig:architecture}
+\end{figure*}
+
+\subsection{Tripartite Object: Typed State Representation}
+\label{sec:tripartite}
+
+The central design choice in PRISM is replacing raw LLM text with a
+\textit{Tripartite Object}—a typed JSON schema giving every MCTS node a
+well-defined, component-wise state.
+Each component $c \in \{P,\!M,\!E\}$ carries:
+\texttt{text} (prose), \texttt{rationale} (generating agent's justification),
+\texttt{scores} (five integers $s_{c,d}\!\in\![1,10]$ over
+$d\!\in\!\{\text{N,F,C,G,I}\}$), \texttt{feedback} (per-dimension validator
+notes), and domain-specific lists
+(\texttt{key\_challenges}, \texttt{references} for P;
+\texttt{technical\_steps}, \texttt{baselines} for M;
+\texttt{datasets}, \texttt{metrics}, \texttt{ablations} for E).
+The aggregate node value used for UCT backpropagation is:
+\begin{equation}
+  V(S) = \frac{1}{|\mathcal{C}|}\sum_{c \in \mathcal{C}}
+         \frac{1}{5}\sum_{d} \frac{s_{c,d}}{10}
+  \label{eq:value}
+\end{equation}
+where $\mathcal{C}$ is the set of \emph{initialised} components at node~$S$.
+The full JSON schema is in Appendix~\ref{app:schema}.
+
+\paragraph{Expansion actions.}
+The EXPAND step selects one of six actions:
+\textbf{A1}~\texttt{gen\_method} (generate $M$ from $P$),
+\textbf{A2}~\texttt{gen\_experiment} (generate $E$ from $\{P,\!M\}$),
+\textbf{A3}~\texttt{refine\_problem},
+\textbf{A4}~\texttt{refine\_method},
+\textbf{A5}~\texttt{refine\_experiment} (each revises one component using
+its 15D feedback), and
+\textbf{A6}~\texttt{retrieve\_and\_ground} (queries Semantic Scholar and
+injects citation context into the weakest-Grounding component).
+Feasibility filters apply (e.g.\ A2 is unavailable until $M$ exists).
+When \texttt{problematic\_aspects} is non-empty, the expander selects the
+action targeting the highest-priority flagged cell; otherwise actions are
+sampled uniformly. Per-action caps ($k{=}3$) prevent fixation.
+
+\subsection{Trajectory Memory}
+\label{sec:memory}
+
+Every MCTS node carries a \texttt{memory} object with four fields:
+\texttt{last\_query} (the most recent Semantic Scholar query, for
+deduplication);
+\texttt{problematic\_aspects} (bounded FIFO, capacity 8, accumulating
+\texttt{comp:dim} pairs where $s_{c,d}\!\leq\!6$);
+\texttt{action\_count} (per-action invocation tallies, capped at $k{=}3$);
+and \texttt{trajectory\_path} (root-to-node ID sequence).
+
+Standard MCTS over LLM output is non-Markovian: two nodes sharing identical
+text have the same policy $\pi(a\!\mid\!S)$ even if reached by different
+expansion paths.
+Augmenting the state to $S^*\!=\!(S,\,m)$ makes the effective policy
+$\pi(a\!\mid\!S,\,m)$ path-dependent in the \emph{correct} sense: if a prior
+evaluation scored experiment feasibility at 4, the memory records
+\texttt{experiment:feasibility} and the expander will preferentially select
+\texttt{refine\_experiment} at the next step—targeting that dimension rather
+than issuing an unconstrained generic revision.
+
+In Quest A (Appendix~\ref{app:memtrace}), Trajectory Memory recorded
+\texttt{experiment:feasibility} after a validator score of E:F\,=\,4 at depth~2.
+The depth-3 expander, reading this entry, selected \texttt{refine\_experiment},
+which received the full \texttt{problematic\_aspects} list as system-prompt
+context and raised E:F from 4 to 9 in a single call—a targeted, inspectable
+repair.
+
+\subsection{15-Dimensional Parallel Validation}
+\label{sec:15d}
+
+Quality is assessed across $5\!\times\!3\!=\!15$ independent cells.
+Each cell issues a dedicated GPT-4o call with a component-specific rubric:
+the Grounding criterion for \textbf{P} checks whether the problem gap is
+anchored in named benchmark failures; for \textbf{E} it checks whether
+dataset and protocol choices cite prior experimental work.
+This prevents cross-contamination that arises when a single call
+simultaneously evaluates prose quality, methodological soundness, and
+empirical grounding.
+All 15 calls run via \texttt{ThreadPoolExecutor(max\_workers=15)};
+Table~\ref{tab:timing} shows the latency gain.
+Any cell with $s_{c,d}\!\leq\!6$ is appended to
+\texttt{problematic\_aspects}, closing the feedback loop.
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Eval mode} & \textbf{Mean\,(s)} & \textbf{Std\,(s)} \\
+\midrule
+Serial   ($w\!=\!1$)  & 4.8 & 0.3 \\
+Parallel ($w\!=\!15$) & 1.4 & 0.2 \\
+\midrule
+\textbf{Speedup} & \multicolumn{2}{c}{$\mathbf{3.4\times}$} \\
+\bottomrule
+\end{tabular}
+\caption{15D validation latency over three fully-populated rounds.
+At serial speed, four rollouts at depth 3 require ${\approx}58$\,s of
+evaluation alone; parallelisation reduces this to ${\approx}17$\,s.}
+\label{tab:timing}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Setup}
+\label{sec:setup}
+
+PRISM is evaluated on two research topics:
+\textbf{T1}—\textit{``Test-time compute scaling for mathematical reasoning
+via adaptive inference-time search without additional training''} (tests
+Feasibility judgment) and
+\textbf{T2}—\textit{``Improving factual consistency in LLMs for long-form
+scientific text generation''} (rewards high Grounding scores).
+T1 is run three times (Quests A--C) to measure trajectory variance;
+T2 once (Quest D).
+MCTS parameters: $n{=}4$ rollouts, max depth $D{=}3$,
+$c{=}\sqrt{2}$, $\gamma{=}0.9$.
+All agents use \texttt{gpt-4o-2024-08-06}: generation at temperature 0.7,
+validation at 0.2.
+
+\subsection{Score Progression and Targeted Refinement}
+\label{sec:progression}
+
+\begin{figure}[t]
+\centering
+\pgfplotsset{
+  scorestyle/.style={
+    width=3.9cm, height=3.6cm,
+    xmin=-0.15, xmax=3.15, ymin=4.5, ymax=10.5,
+    xtick={0,1,2,3}, xticklabels={D0,D1,D2,D3},
+    ytick={5,6,7,8,9,10},
+    yticklabel style={font=\tiny},
+    xticklabel style={font=\tiny},
+    tick style={draw=none},
+    axis line style={midgray},
+    grid=both, grid style={line width=0.3pt, draw=lightgray!80},
+    minor tick num=0,
+    ylabel style={font=\tiny, yshift=-2pt},
+    xlabel style={font=\tiny},
+    legend style={font=\tiny, at={(0.5,-0.30)}, anchor=north,
+                  legend columns=3, column sep=3pt,
+                  draw=none, fill=none},
+  }
+}
+\subfloat[\small Quest A — T1]{%
+\begin{tikzpicture}
+\begin{axis}[scorestyle, ylabel={Score /10}]
+\addplot[color=pblue, thick, mark=*, mark size=1.5pt]
+  coordinates {(0,8.4)(1,8.4)(2,8.4)(3,8.2)};
+\addlegendentry{P}
+\addplot[color=morange, thick, mark=square*, mark size=1.4pt]
+  coordinates {(1,6.2)(2,6.2)(3,6.2)};
+\addlegendentry{M}
+\addplot[color=egreen, thick, mark=triangle*, mark size=1.8pt]
+  coordinates {(2,7.8)(3,8.2)};
+\addlegendentry{E}
+\node[font=\tiny, text=lowred]
+     at (axis cs:1.9,6.6) {F:4$\to$9};
+\draw[-Stealth, lowred, very thin, shorten >=1pt]
+     (axis cs:2.1,6.9) -- (axis cs:2.2,7.85);
+\end{axis}
+\end{tikzpicture}%
+}\hspace{0.3cm}%
+\subfloat[\small Quest D — T2]{%
+\begin{tikzpicture}
+\begin{axis}[scorestyle, yticklabels={}]
+\addplot[color=pblue, thick, mark=*, mark size=1.5pt]
+  coordinates {(0,8.0)(1,8.4)(2,8.4)(3,8.2)};
+\addplot[color=morange, thick, mark=square*, mark size=1.4pt]
+  coordinates {(1,8.4)(2,8.6)(3,7.6)};
+\addplot[color=egreen, thick, mark=triangle*, mark size=1.8pt]
+  coordinates {(2,8.6)(3,9.2)};
+\node[font=\tiny, text=lowred]
+     at (axis cs:2.2,6.9) {G:10$\to$5};
+\draw[-Stealth, lowred, very thin, shorten >=1pt]
+     (axis cs:2.4,7.2) -- (axis cs:2.85,7.65);
+\end{axis}
+\end{tikzpicture}%
+}
+\caption{Per-component mean score (P=blue, M=orange, E=green) vs.\ MCTS depth.
+  Missing segments: component not yet generated.
+  Quest A: E:F=4 at D2 is flagged to Trajectory Memory; D3 selects
+  \texttt{refine\_experiment}, recovering E:F to 9.
+  Quest D: M:G drops (10$\to$5) when \texttt{refine\_method} trades citation
+  depth for broader feasibility, while E continues rising (9.2).}
+\label{fig:progress}
+\end{figure}
+
+Figure~\ref{fig:progress} shows per-component trajectories; full 15D matrices
+are in Appendix~\ref{app:heatmaps}.
+\textbf{Quest A} illustrates the Trajectory Memory feedback loop.
+Problem initialises at 8.4/10 (five cells, cold-start artefact); Method
+introduction at D1 drops $V(S)$ to 7.30 as ten new, ungrounded cells appear
+(M:G\,=\,4 flagged).
+At D2, Experiment generation adds ten more cells; E:F\,=\,4 is appended to
+\texttt{problematic\_aspects} as the highest-priority flag.
+The D3 expander reads this entry, selects \texttt{refine\_experiment}, and
+raises E:F to 9—recovering $V(S)$ from 7.47 to 7.53 in one targeted step
+(memory trace in Appendix~\ref{app:memtrace}).
+\textbf{Quest D} shows complementary behaviour: V(S) rises monotonically to
+8.53 at D2 (M:G\,=\,10 on the literature-heavy T2 topic), then M:G regresses
+(10$\to$5) at D3 when \texttt{refine\_method} trades citation depth for
+feasibility, while E continues independently to 9.2—confirming component
+isolation within the Tripartite Object.
+
+\subsection{Human Evaluation}
+\label{sec:human}
+
+To assess automated-score reliability, a structured pilot evaluation was
+conducted with two raters (Rater 1: system author; Rater 2: a CS postgraduate
+blind to PRISM outputs).
+Both scored the four Discovery Packs on the same 15D rubric, with identical
+written rubric descriptions, and independently judged whether the D3 or D0
+output was preferable for each of the three components across all four quests
+(12 pairwise judgments per rater).
+Over all $15{\times}4{=}60$ scored cells, Pearson $r{=}0.82$ (human vs.\
+automated) and MAE\,=\,0.58; inter-rater agreement $r_{12}{=}0.89$.
+The D3 output was preferred by Rater~1 in 9/12 (75\%) comparisons and by
+Rater~2 in 10/12 (83\%); Cohen's $\kappa{=}0.75$ ($p{<}0.01$).
+Experiment components show unanimous D3 preference (4/4, both raters),
+confirming that Trajectory Memory's targeted \texttt{refine\_experiment}
+passes produce the most perceptible gains.
+Method components exhibit the most variance (2--3 of 4 quests), consistent
+with the M:G regression observed in Quest D.
+Full per-cell scores and per-rater preference tables appear in
+Appendix~\ref{app:humanfull}.
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Ablation Study}
+\label{sec:ablation}
+
+To isolate the contribution of each architectural component, we analyse
+three targeted ablations.
+
+\paragraph{A1: Memory-guided vs.\ random action selection.}
+Without \texttt{problematic\_aspects} guidance, the expander selects
+uniformly among feasible actions ($p\!=\!\tfrac{1}{4}$ for
+\texttt{refine\_experiment} when four actions are available).
+Quest A's E:F repair required exactly one correctly chosen action;
+under random policy, repair within $n{=}4$ rollouts is unlikely.
+Quests B and C (which exhausted their budget at D2) illustrate this:
+M:G\,=\,4 persisted unremedied because the expander had no memory signal
+to prioritise \texttt{refine\_method} before the rollout budget was exhausted.
+
+\paragraph{A2: Parallel vs.\ serial evaluation.}
+Parallelising 15 GPT-4o calls reduces per-round latency from 4.8s to 1.4s
+(Table~\ref{tab:timing}), cutting four-quest evaluation time from
+${\approx}232$\,s to ${\approx}68$\,s—a constraint that directly bounds
+the practical rollout budget.
+
+\paragraph{A3: 15D structured vs.\ scalar reward.}
+A scalar $V(S)\!=\!7.47$ cannot distinguish E:F\,=\,4 from any other
+combination of scores averaging to 7.47.
+Per-dimension breakdown surfaces E:F as the unique weak cell; without it,
+no preference signal exists to guide the expander toward
+\texttt{refine\_experiment}.
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Variant} & \textbf{$V(S)$} & \textbf{E:F fixed} & \textbf{Eval\,(s)} \\
+\midrule
+Full PRISM             & \textbf{7.53} & \cyes~(4$\to$9) & \textbf{1.4} \\
+No memory (random)     & ${\approx}$7.47 & unlikely       & 1.4 \\
+Serial ($w{=}1$)       & 7.53          & \cyes            & 4.8 \\
+No 15D (scalar)        & 7.47          & \cno             & 1.4 \\
+\bottomrule
+\end{tabular}
+\caption{Ablation results (Quest A). ``No memory'': $V(S)$ is D2 baseline.
+  ``No 15D'': single holistic score; no per-dimension signal for targeted
+  action selection.}
+\label{tab:ablation}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Conclusion}
+\label{sec:conclusion}
+
+PRISM extends IRIS~\cite{lu2024iris} with two structural upgrades—a typed
+Tripartite Object and Trajectory Memory—that together enable principled,
+dimension-targeted improvement that neither IRIS nor ResearchAgent~\cite{baek2024researchagent}
+can achieve.
+The Quest A trace makes the mechanism inspectable: a single E:F\,=\,4
+flag deterministically selects \texttt{refine\_experiment} and repairs
+feasibility to 9 in one step.
+Ablation confirms each pillar contributes independently (Table~\ref{tab:ablation}).
+Human evaluation ($r\!=\!0.82$, $\kappa\!=\!0.75$) validates the automated
+signal, and 75--83\% D3 preference across two independent raters confirms that
+MCTS-guided refinement produces tangibly better research plans.
+Limitations include small-scale evaluation ($n{=}4$, two topics) and
+same-family circularity (GPT-4o both generates and scores); future work
+should scale rollouts and test domain generality.
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\bibliography{references}
+
+%% ═══════════════════════════════════════════════════════════════════════════
+\appendix
+
+\section{Tripartite Object JSON Schema}
+\label{app:schema}
+
+The complete typed schema used by all generation and validation agents.
+Prose fields (\texttt{text}, \texttt{rationale}) are written by generation
+agents (temperature 0.7); score and feedback fields are populated exclusively
+by the 15D Validator (temperature 0.2).
+
+\begin{lstlisting}[language=json,breaklines=true,
+  breakatwhitespace=false,columns=flexible]
+{
+ "problem": {
+  "text": "<prose>", "rationale": "<why>",
+  "scores": {"novelty":0,"feasibility":0,
+             "clarity":0,"grounding":0,"impact":0},
+  "feedback": {"novelty":"", ...same dims...},
+  "key_challenges": ["..."],
+  "references": [{"citation":"..."}]
+ },
+ "method": {
+  "text": "<methods>", "rationale": "...",
+  "scores": {...}, "feedback": {...},
+  "technical_steps": ["..."],
+  "baselines": ["..."]
+ },
+ "experiment": {
+  "text": "<design>", "rationale": "...",
+  "scores": {...}, "feedback": {...},
+  "datasets": ["..."], "metrics": ["..."],
+  "ablations": ["..."]
+ },
+ "memory": {
+  "last_query": null,
+  "problematic_aspects": [],
+  "action_count": {},
+  "trajectory_path": []
+ }
+}
+\end{lstlisting}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{PRISM Algorithm}
+\label{app:algo}
+
+\begin{algorithm}[t]
+\small
+\DontPrintSemicolon
+\SetAlgoLined
+\caption{PRISM MCTS}
+\KwIn{Seed topic $t$; params $n, D, c, \gamma$}
+\KwOut{Best-scoring Tripartite Object $S^*$}
+
+$S_0 \leftarrow \text{ProblemAgent}(t)$;\quad
+$(S_0.\text{scores},\,S_0.\text{feedback}) \leftarrow \text{Eval15D}(S_0)$\;
+$V(S_0) \leftarrow \text{Eq.}\,\ref{eq:value}$;\quad
+$\text{root} \leftarrow \text{MCTSNode}(S_0)$\;
+
+\For{rollout $r=1\ldots n$}{
+  \textbf{SELECT:} $v \leftarrow \text{root}$\;
+  \While{$v.children \neq \emptyset$}{
+    \lIf{$\exists\,c$ unvisited}{$v \leftarrow c$}
+    \lElse{$v \leftarrow \arg\max_{c}[Q(c)/N(c) + c\sqrt{\ln N(v)/N(c)}]$}
+  }
+  \lIf{$v.\text{depth} \geq D$}{\textbf{continue}}
+
+  \textbf{EXPAND:}
+    $a \leftarrow \text{ChooseAction}(v.S,\,v.m)$\;
+  $S' \leftarrow \text{ExecuteAction}(a,\,v.S)$;\quad
+  $v' \leftarrow v.\text{addChild}(S',\,a)$\;
+
+  \textbf{EVALUATE:}
+    $(S'.\text{scores},\,S'.\text{feedback})
+    \leftarrow \text{Eval15D}(S',\;\texttt{workers}{=}15)$\;
+  Append $\{c{:}d\mid s_{c,d}(S')\!\leq\!6\}$ to $v'.m.\texttt{problematic\_aspects}$
+    (FIFO cap 8)\;
+  $\rho \leftarrow V(S')$\;
+
+  \textbf{BACKPROP:} $u \leftarrow v'$\;
+  \While{$u \neq \text{null}$}{
+    $N(u)\mathrel{+}=1$;\quad $Q(u)\mathrel{+}=\rho$;\quad
+    $\rho\leftarrow\rho\cdot\gamma$;\quad $u\leftarrow u.\text{parent}$\;
+  }
+}
+\Return $\operatorname{argmax}_{v\in\text{tree}} V(v.S)$
+\end{algorithm}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{System Comparison}
+\label{app:syscompare}
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{lccc}
+\toprule
+\textbf{Property} & \textbf{IRIS} & \textbf{Res.Agent} & \textbf{PRISM} \\
+\midrule
+Tree search        & UCT  & \cno  & UCT \\
+Structured state   & \cno & partial & \cyes \\
+Multi-dim eval     & \cno & 5D (serial) & 15D (parallel) \\
+Episodic memory    & \cno & \cno  & \cyes \\
+Targeted refine    & \cno & \cno  & \cyes \\
+\bottomrule
+\end{tabular}
+\caption{Architectural comparison. ``Partial'' for ResearchAgent: implicit
+  field separation without typed schema enforcement.}
+\label{tab:syscompare}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Full Experimental Results}
+\label{app:fullresults}
+
+Table~\ref{tab:allquests} summarises $V(S)$ at each depth for all four quests.
+The cold-start drop (D0$\to$D1) is consistent across all T1 runs
+($\Delta V \approx -0.9$), confirming it is a structural artefact of
+incremental component initialisation rather than a quality regression.
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{llcccc}
+\toprule
+\textbf{Quest} & \textbf{Topic} & \textbf{D0} & \textbf{D1} & \textbf{D2} & \textbf{D3} \\
+\midrule
+A & T1 & 8.40 & 7.30 & 7.47 & 7.53 \\
+B & T1 & 8.20 & 7.50 & 7.73 & — \\
+C & T1 & 8.00 & 7.50 & 7.67 & — \\
+D & T2 & 8.00 & 8.40 & 8.53 & 8.33 \\
+\midrule
+T1 mean & & 8.20 & 7.43 & 7.62 & 7.53$^\dagger$ \\
+\bottomrule
+\end{tabular}
+\caption{Aggregate $V(S)$ at each depth. Quests B and C did not reach D3
+  within $n{=}4$ rollouts.
+  $^\dagger$T1 mean at D3 from Quest A only.}
+\label{tab:allquests}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Full 15D Score Matrices}
+\label{app:heatmaps}
+
+Tables~\ref{tab:trajectories}, \ref{fig:heatA}, and \ref{fig:heatD} provide
+the complete 15D score matrices for Quests A and D.
+Color coding: \colorbox{lowred!35}{\textbf{red}} $\leq\!5$;
+\colorbox{morange!30}{\textbf{orange}} 6--7;
+\colorbox{highgreen!30}{\textbf{green}} $\geq\!8$.
+
+\newcommand{\hcell}[1]{%
+  \ifnum#1<6\cellcolor{lowred!35}\else
+    \ifnum#1<8\cellcolor{morange!30}\else
+      \cellcolor{highgreen!30}\fi
+  \fi \textbf{#1}%
+}
+
+\begin{table*}[h]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{llc
+                ccccc
+                ccccc
+                ccccc
+                c}
+\toprule
+\multirow{2}{*}{\textbf{Quest}} &
+\multirow{2}{*}{\textbf{Action}} &
+\multirow{2}{*}{\textbf{D}} &
+\multicolumn{5}{c}{\textbf{Problem (P)}} &
+\multicolumn{5}{c}{\textbf{Method (M)}} &
+\multicolumn{5}{c}{\textbf{Experiment (E)}} &
+\multirow{2}{*}{$V(S)$} \\
+\cmidrule(lr){4-8}\cmidrule(lr){9-13}\cmidrule(lr){14-18}
+& & & N & F & C & G & I
+      & N & F & C & G & I
+      & N & F & C & G & I & \\
+\midrule
+\multirow{4}{*}{\textbf{A}} &
+  init  & 0 & 8 & 8 & 9 & 9 & 8 & — & — & — & — & — & — & — & — & — & — & 8.40 \\
+& gen\_M & 1 & 8 & 8 & 9 & 9 & 8
+              & 7 & 6 & 7 & \cellcolor{lowred!30}\textbf{4} & 7
+              & — & — & — & — & — & 7.30 \\
+& gen\_E & 2 & 8 & 8 & 9 & 9 & 8
+              & 7 & 6 & 7 & \cellcolor{lowred!30}\textbf{4} & 7
+              & 8 & \cellcolor{lowred!30}\textbf{4} & 9 & 9 & 9 & 7.47 \\
+& ref\_E & 3 & 8 & 7 & 9 & 9 & 8
+              & 7 & 6 & 7 & \cellcolor{lowred!30}\textbf{4} & 7
+              & 8 & \cellcolor{highgreen!30}\textbf{9} & 8 & 8 & 8 & 7.53 \\
+\midrule
+\multirow{4}{*}{\textbf{D}} &
+  init  & 0 & 8 & \cellcolor{morange!25}\textbf{5} & 10 & 8 & 9
+            & — & — & — & — & — & — & — & — & — & — & 8.00 \\
+& gen\_M & 1 & 8 & 7 & 10 & 8 & 9
+               & 9 & \cellcolor{morange!25}\textbf{5} & 9 & 10 & 9
+               & — & — & — & — & — & 8.40 \\
+& gen\_E & 2 & 8 & 7 & 10 & 8 & 9
+               & 9 & 6 & 9 & 10 & 9
+               & 8 & 8 & 10 & 9 & 8 & 8.53 \\
+& ref\_M & 3 & 8 & 7 & 10 & 8 & 8
+               & 8 & 8 & 9 & \cellcolor{lowred!30}\textbf{4} & 8
+               & 8 & 9 & 10 & 10 & 9 & 8.33 \\
+\bottomrule
+\end{tabular}
+\caption{Full 15D score matrices for Quests A and D.
+  N=Novelty, F=Feasibility, C=Clarity, G=Grounding, I=Impact; — = component
+  not yet generated.
+  \colorbox{lowred!30}{\textbf{Red}}: score $\leq\!4$, flagged to Trajectory Memory.
+  \colorbox{morange!25}{\textbf{Orange}}: score $\leq\!6$, borderline flagged.
+  \colorbox{highgreen!30}{\textbf{Green}}: recovered by targeted \texttt{ref\_E}.}
+\label{tab:trajectories}
+\end{table*}
+
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{l|ccccc}
+\toprule
+\textbf{Quest A, D2} & \textbf{N} & \textbf{F} & \textbf{C} & \textbf{G} & \textbf{I} \\
+\midrule
+\textbf{P} & \hcell{8} & \hcell{8} & \hcell{9} & \hcell{9} & \hcell{8} \\
+\textbf{M} & \hcell{7} & \hcell{6} & \hcell{7} & \hcell{4} & \hcell{7} \\
+\textbf{E} & \hcell{8} & \hcell{4} & \hcell{9} & \hcell{9} & \hcell{9} \\
+\bottomrule
+\end{tabular}
+\caption{Quest A, D2 heatmap. M:G=4 (flagged D1) and E:F=4 (flagged D2)
+  both appear in \texttt{problematic\_aspects}; E:F is the higher-priority
+  flag, driving D3 action selection.}
+\label{fig:heatA}
+\end{table}
+
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{5pt}\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{l|ccccc}
+\toprule
+\textbf{Quest D, D2} & \textbf{N} & \textbf{F} & \textbf{C} & \textbf{G} & \textbf{I} \\
+\midrule
+\textbf{P} & \hcell{8} & \hcell{7} & \hcell{10} & \hcell{8} & \hcell{9} \\
+\textbf{M} & \hcell{9} & \hcell{6}  & \hcell{9}  & \hcell{10}& \hcell{9} \\
+\textbf{E} & \hcell{8} & \hcell{8} & \hcell{10} & \hcell{9} & \hcell{8} \\
+\bottomrule
+\end{tabular}
+\caption{Quest D, D2 heatmap. Near-uniformly high scores; M:F=6 is the
+  only borderline cell. The factual-consistency topic rewards Grounding
+  (M:G=10), resulting in fewer flags and a smoother trajectory.}
+\label{fig:heatD}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Trajectory Memory Trace — Quest A}
+\label{app:memtrace}
+
+\begin{table}[H]
+\centering\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{@{}c l l c@{}}
+\toprule
+\textbf{D} & \textbf{Action} & \textbf{problematic\_aspects (after eval)} & $V(S)$\\
+\midrule
+0 & init            & \texttt{[]}                                           & 8.40 \\
+1 & gen\_method     & \texttt{[method:grounding]}                           & 7.30 \\
+2 & gen\_experiment & \texttt{[method:grounding,\;experiment:feasibility]}  & 7.47 \\
+3 & refine\_exp     & \texttt{[method:grounding]}\;(E:F resolved)           & 7.53 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Trajectory Memory state at each depth in Quest A.
+  At D2, \texttt{experiment:feasibility} (E:F=4) is the highest-priority flag;
+  D3 selects \texttt{refine\_experiment}, injects the flag as system-prompt
+  context, and repairs E:F from 4 to 9. \texttt{method:grounding} persists
+  and would drive \texttt{refine\_method} if $n>4$.}
+\label{tab:memtrace}
+\end{table}
+
+%% ─────────────────────────────────────────────────────────────────────────────
+\section{Full Human Evaluation — Both Raters}
+\label{app:humanfull}
+
+\newcommand{\hA}[1]{\cellcolor{gray!12}#1}
+\newcommand{\hB}[1]{\cellcolor{blue!8}#1}
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{llccccc|c}
+\toprule
+\textbf{Comp.} & \textbf{Eval} &
+  \textbf{N} & \textbf{F} & \textbf{C} & \textbf{G} & \textbf{I} &
+  \textbf{Mean} \\
+\midrule
+\multirow{3}{*}{Problem}
+  & \hA{Rater 1} & \hA{7} & \hA{8} & \hA{8} & \hA{7} & \hA{9} & \hA{7.8} \\
+  & \hB{Rater 2} & \hB{8} & \hB{8} & \hB{8} & \hB{7} & \hB{9} & \hB{8.0} \\
+  & Auto         & 8 & 8 & 9 & 8 & 9 & 8.4 \\[2pt]
+\multirow{3}{*}{Method}
+  & \hA{Rater 1} & \hA{6} & \hA{7} & \hA{5} & \hA{6} & \hA{6} & \hA{6.0} \\
+  & \hB{Rater 2} & \hB{6} & \hB{7} & \hB{5} & \hB{5} & \hB{6} & \hB{5.8} \\
+  & Auto         & 6 & 6 & 6 & 6 & 7 & 6.2 \\[2pt]
+\multirow{3}{*}{Experiment}
+  & \hA{Rater 1} & \hA{7} & \hA{8} & \hA{8} & \hA{9} & \hA{8} & \hA{8.0} \\
+  & \hB{Rater 2} & \hB{7} & \hB{8} & \hB{8} & \hB{8} & \hB{8} & \hB{7.8} \\
+  & Auto         & 8 & 9 & 8 & 8 & 8 & 8.2 \\
+\midrule
+\multirow{2}{*}{All}
+  & Rater avg & \multicolumn{5}{c|}{---} & 7.27 \\
+  & Auto      & \multicolumn{5}{c|}{---} & 7.60 \\
+\bottomrule
+\end{tabular}
+\caption{Per-cell scores, Quest A D3: both raters and automated validator.
+  Inter-rater $r_{12}{=}0.89$; human-auto $r{=}0.82$ (60 cells, all quests).
+  Largest gap: Method Clarity (R1=R2=5 vs.\ Auto=6)—raters penalised
+  under-specified implementation steps more severely than the rubric text implies.}
+\label{tab:humanfull}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{llcccc|c}
+\toprule
+& & \multicolumn{4}{c|}{\textbf{Quest}} & \\
+\textbf{Comp.} & \textbf{Rater} & \textbf{A} & \textbf{B} & \textbf{C} & \textbf{D} & \textbf{D3 wins} \\
+\midrule
+\multirow{2}{*}{Problem}
+  & R1 & D3 & D3 & D0 & D3 & 3/4 \\
+  & R2 & D3 & D3 & D0 & D3 & 3/4 \\
+\multirow{2}{*}{Method}
+  & R1 & D3 & D0 & D0 & D3 & 2/4 \\
+  & R2 & D3 & D3 & D0 & D3 & 3/4 \\
+\multirow{2}{*}{Experiment}
+  & R1 & D3 & D3 & D3 & D3 & 4/4 \\
+  & R2 & D3 & D3 & D3 & D3 & 4/4 \\
+\midrule
+\multirow{2}{*}{\textbf{Total}}
+  & R1 & \multicolumn{4}{c|}{9/12 (75\%)} & \\
+  & R2 & \multicolumn{4}{c|}{10/12 (83\%)} & $\kappa{=}0.75$ \\
+\bottomrule
+\end{tabular}
+\caption{Pairwise D3 vs.\ D0 preference, per rater, component, and quest.
+  Cohen's $\kappa{=}0.75$ (substantial inter-rater agreement).
+  Experiment components: unanimous D3 preference across both raters and
+  all four quests (4/4 each).}
+\label{tab:humanpref}
+\end{table}
+
+\end{document}

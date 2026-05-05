@@ -1,0 +1,1107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PRISM — Research Ideation via Structured MCTS</title>
+<style>
+/* ═══════════════════════════════════════════════════════════════════════════
+   PRISM — Clean Light Aesthetic Design
+   ═══════════════════════════════════════════════════════════════════════════ */
+:root {
+  --bg:       #f0f2f5;
+  --surface:  #ffffff;
+  --surface2: #f8f9fb;
+  --border:   #e4e8ef;
+  --border2:  #d0d6e2;
+  --text:     #111827;
+  --text2:    #4b5563;
+  --text3:    #9ca3af;
+  --accent:   #4f46e5;
+  --accent-l: #eef2ff;
+  --green:    #059669;
+  --green-l:  #d1fae5;
+  --amber:    #d97706;
+  --amber-l:  #fef3c7;
+  --red:      #dc2626;
+  --red-l:    #fee2e2;
+  --p-col:    #059669;
+  --p-bg:     #d1fae5;
+  --m-col:    #d97706;
+  --m-bg:     #fef3c7;
+  --e-col:    #7c3aed;
+  --e-bg:     #ede9fe;
+  --shadow:   0 1px 4px rgba(0,0,0,.06), 0 4px 16px rgba(0,0,0,.04);
+  --shadow-sm:0 1px 3px rgba(0,0,0,.05);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, 'Inter', 'Segoe UI', system-ui, sans-serif;
+  font-size: 13.5px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ─── HEADER ─────────────────────────────────────────────────────────────── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 20px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+  z-index: 10;
+}
+
+.brand { display: flex; flex-direction: column; gap: 1px; flex-shrink: 0; }
+.brand-name {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  background: linear-gradient(135deg, var(--accent) 0%, #7c3aed 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.brand-sub { font-size: 9.5px; color: var(--text3); letter-spacing: .5px; font-weight: 500; }
+
+.divider { width: 1px; height: 28px; background: var(--border); flex-shrink: 0; }
+
+#topic-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 8px 14px;
+  font-size: 13px;
+  transition: border-color .15s, box-shadow .15s;
+}
+#topic-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-l);
+}
+#topic-input::placeholder { color: var(--text3); }
+
+.ctrl { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.ctrl-lbl { font-size: 11px; color: var(--text3); font-weight: 500; }
+.ctrl-input {
+  width: 52px;
+  background: var(--surface2);
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 13px;
+}
+.ctrl-input:focus { outline: none; border-color: var(--accent); }
+
+#start-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 20px;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+  transition: opacity .15s, transform .1s;
+  letter-spacing: .3px;
+}
+#start-btn:hover:not(:disabled) { opacity: .9; transform: translateY(-1px); }
+#start-btn:disabled { opacity: .45; cursor: default; transform: none; }
+
+#status-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: var(--surface2);
+  color: var(--text3);
+  border: 1.5px solid var(--border);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all .2s;
+}
+#status-badge.running { background: var(--accent-l); color: var(--accent); border-color: #c7d2fe; }
+#status-badge.done    { background: var(--green-l);  color: var(--green);  border-color: #6ee7b7; }
+#status-badge.error   { background: var(--red-l);    color: var(--red);    border-color: #fca5a5; }
+
+/* ─── MAIN LAYOUT ────────────────────────────────────────────────────────── */
+.layout {
+  display: grid;
+  grid-template-columns: 270px 1fr 310px;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* ─── LEFT SIDEBAR — MCTS TREE ───────────────────────────────────────────── */
+.sidebar {
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.sidebar-left  { border-right: 1px solid var(--border); }
+.sidebar-right { border-left: 1px solid var(--border); }
+
+.panel-hd {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  padding: 11px 14px 9px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface2);
+}
+
+#tree-svg-wrap { flex: 1; overflow: auto; padding: 10px 6px; }
+#tree-svg { display: block; }
+
+/* ─── CENTER — RESEARCH CARDS ────────────────────────────────────────────── */
+.center {
+  background: var(--bg);
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Empty state */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 10px;
+  color: var(--text3);
+  text-align: center;
+  padding: 40px;
+}
+.empty-state .icon {
+  width: 52px; height: 52px;
+  background: var(--surface);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--border);
+  margin-bottom: 4px;
+}
+.empty-state h3 { font-size: 14px; font-weight: 600; color: var(--text2); }
+.empty-state p  { font-size: 12px; max-width: 280px; line-height: 1.6; }
+
+/* ─── RESEARCH COMPONENT CARDS ───────────────────────────────────────────── */
+.rcard {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.rcard-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+}
+
+.comp-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 20px;
+  letter-spacing: .3px;
+  flex-shrink: 0;
+}
+.comp-tag.p { background: var(--p-bg); color: var(--p-col); }
+.comp-tag.m { background: var(--m-bg); color: var(--m-col); }
+.comp-tag.e { background: var(--e-bg); color: var(--e-col); }
+
+.comp-title-txt { font-size: 12px; font-weight: 600; color: var(--text2); }
+.comp-mean-badge {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  color: var(--text2);
+}
+
+.rcard-body { padding: 16px; }
+
+.comp-text {
+  line-height: 1.8;
+  font-size: 13px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.comp-rationale {
+  margin-top: 12px;
+  padding: 11px 14px;
+  background: var(--accent-l);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  font-size: 12px;
+  color: var(--text2);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+.comp-rationale-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+/* Score pills */
+.scores-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.score-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 20px;
+}
+.score-pill.hi  { background: var(--green-l); color: var(--green); }
+.score-pill.mid { background: var(--amber-l); color: var(--amber); }
+.score-pill.lo  { background: var(--red-l);   color: var(--red);   }
+.score-pill .dim { font-weight: 500; opacity: .8; }
+
+/* Detail sections */
+.detail-sections { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.section-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text3);
+  margin-bottom: 6px;
+  display: block;
+}
+.detail-list { padding-left: 16px; display: flex; flex-direction: column; gap: 5px; }
+.detail-list li { font-size: 12.5px; color: var(--text2); line-height: 1.6; }
+.tag-row { display: flex; flex-wrap: wrap; gap: 5px; }
+.tag {
+  font-size: 11px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  padding: 3px 9px;
+  border-radius: 5px;
+  color: var(--text2);
+}
+
+/* References */
+.ref-list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ref-item {
+  padding: 8px 12px;
+  background: var(--surface2);
+  border-radius: 8px;
+  border-left: 3px solid var(--border2);
+}
+.ref-cite { font-size: 12px; font-weight: 600; color: var(--text); }
+.ref-rel  { font-size: 11px; color: var(--text3); margin-top: 3px; line-height: 1.5; }
+
+/* ─── TRAJECTORY MEMORY CARD ─────────────────────────────────────────────── */
+.mem-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.mem-card-hd {
+  padding: 10px 16px;
+  background: var(--surface2);
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text3);
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+}
+.mem-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
+.mem-row { display: flex; flex-direction: column; gap: 4px; }
+.mem-key { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text3); }
+.mem-val { font-size: 12px; color: var(--text2); }
+
+/* ─── DISCOVERY PACK ─────────────────────────────────────────────────────── */
+.pack-card {
+  background: var(--surface);
+  border: 2px solid var(--green);
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(5,150,105,.12);
+}
+.pack-hd {
+  background: var(--green-l);
+  padding: 11px 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid #a7f3d0;
+}
+.pack-hd .check { font-size: 14px; }
+.pack-hd .lbl { font-size: 12px; font-weight: 700; color: var(--green); }
+.pack-body {
+  padding: 14px 16px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.pack-body pre {
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text2);
+  font-family: inherit;
+}
+
+/* ─── RIGHT SIDEBAR ──────────────────────────────────────────────────────── */
+.radar-section { padding: 14px 10px 10px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.radar-title   { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px; color: var(--text3); margin-bottom: 10px; padding: 0 4px; }
+
+.events-section { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+.events-hd {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.5px;
+  color: var(--text3);
+  padding: 10px 14px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface2);
+  flex-shrink: 0;
+}
+
+#events-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ev {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: 6px;
+  transition: background .1s;
+}
+.ev:hover { background: var(--surface2); }
+.ev-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.ev-dot.init     { background: var(--accent); }
+.ev-dot.rollout  { background: var(--accent); }
+.ev-dot.select   { background: var(--text3); }
+.ev-dot.expand   { background: var(--m-col); }
+.ev-dot.evaluate { background: var(--p-col); }
+.ev-dot.backprop { background: var(--e-col); }
+.ev-dot.done     { background: var(--green); }
+.ev-dot.error    { background: var(--red); }
+.ev-content { flex: 1; min-width: 0; }
+.ev-kind   { font-size: 11px; font-weight: 600; color: var(--text); }
+.ev-detail { font-size: 10.5px; color: var(--text3); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ev-ts     { font-size: 10px; color: var(--text3); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+
+.ev-empty  { padding: 16px 12px; color: var(--text3); font-size: 12px; text-align: center; }
+
+/* ─── SCROLLBARS ─────────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+/* ─── D3 TREE NODES ──────────────────────────────────────────────────────── */
+.tree-node rect { transition: fill .15s; }
+.tree-node:hover rect { fill: var(--accent-l) !important; }
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══════════════════════════════════════════════════════════ -->
+<header>
+  <div class="brand">
+    <div class="brand-name">PRISM</div>
+    <div class="brand-sub">Progressive Research Ideation via Structured MCTS</div>
+  </div>
+  <div class="divider"></div>
+  <input id="topic-input" type="text" placeholder="Enter a research topic to begin discovery…">
+  <div class="ctrl">
+    <span class="ctrl-lbl">Rollouts</span>
+    <input id="rollouts-input" class="ctrl-input" type="number" value="4" min="1" max="16">
+  </div>
+  <div class="ctrl">
+    <span class="ctrl-lbl">Depth</span>
+    <input id="depth-input" class="ctrl-input" type="number" value="3" min="1" max="8">
+  </div>
+  <button id="start-btn" onclick="startQuest()">▶ Start Quest</button>
+  <span id="status-badge">idle</span>
+</header>
+
+<!-- ═══ MAIN LAYOUT ══════════════════════════════════════════════════════ -->
+<div class="layout">
+
+  <!-- ── LEFT: MCTS TREE ─────────────────────────────────────────────── -->
+  <div class="sidebar sidebar-left">
+    <div class="panel-hd">MCTS Tree</div>
+    <div id="tree-svg-wrap"><svg id="tree-svg"></svg></div>
+  </div>
+
+  <!-- ── CENTER: RESEARCH CARDS ──────────────────────────────────────── -->
+  <div class="center" id="center-panel">
+
+    <!-- Empty state -->
+    <div class="empty-state" id="empty-hint">
+      <div class="icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.8">
+          <path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>
+        </svg>
+      </div>
+      <h3>Start a Research Quest</h3>
+      <p>Enter a research topic and click <strong>Start Quest</strong> — PRISM will run MCTS to discover the optimal Problem → Method → Experiment triple</p>
+    </div>
+
+    <!-- [P] Problem Card -->
+    <div class="rcard" id="card-p" style="display:none">
+      <div class="rcard-header">
+        <span class="comp-tag p">[P] Problem</span>
+        <span class="comp-title-txt">Problem Statement</span>
+        <span class="comp-mean-badge" id="p-mean">—</span>
+      </div>
+      <div class="rcard-body">
+        <div class="comp-text" id="p-text"></div>
+        <div id="p-rationale-wrap" style="display:none">
+          <div class="comp-rationale">
+            <div class="comp-rationale-lbl">Rationale</div>
+            <span id="p-rationale"></span>
+          </div>
+        </div>
+        <div class="scores-row" id="p-scores"></div>
+        <div class="detail-sections" id="p-details"></div>
+      </div>
+    </div>
+
+    <!-- [M] Method Card -->
+    <div class="rcard" id="card-m" style="display:none">
+      <div class="rcard-header">
+        <span class="comp-tag m">[M] Method</span>
+        <span class="comp-title-txt">Research Methodology</span>
+        <span class="comp-mean-badge" id="m-mean">—</span>
+      </div>
+      <div class="rcard-body">
+        <div class="comp-text" id="m-text"></div>
+        <div id="m-rationale-wrap" style="display:none">
+          <div class="comp-rationale">
+            <div class="comp-rationale-lbl">Rationale</div>
+            <span id="m-rationale"></span>
+          </div>
+        </div>
+        <div class="scores-row" id="m-scores"></div>
+        <div class="detail-sections" id="m-details"></div>
+      </div>
+    </div>
+
+    <!-- [E] Experiment Card -->
+    <div class="rcard" id="card-e" style="display:none">
+      <div class="rcard-header">
+        <span class="comp-tag e">[E] Experiment</span>
+        <span class="comp-title-txt">Experiment Design</span>
+        <span class="comp-mean-badge" id="e-mean">—</span>
+      </div>
+      <div class="rcard-body">
+        <div class="comp-text" id="e-text"></div>
+        <div id="e-rationale-wrap" style="display:none">
+          <div class="comp-rationale">
+            <div class="comp-rationale-lbl">Rationale</div>
+            <span id="e-rationale"></span>
+          </div>
+        </div>
+        <div class="scores-row" id="e-scores"></div>
+        <div class="detail-sections" id="e-details"></div>
+      </div>
+    </div>
+
+    <!-- Trajectory Memory -->
+    <div class="mem-card" id="memory-card" style="display:none">
+      <div class="mem-card-hd">Trajectory Memory</div>
+      <div class="mem-body">
+        <div class="mem-row">
+          <span class="mem-key">Last Retrieval Query</span>
+          <span class="mem-val" id="mem-query">—</span>
+        </div>
+        <div class="mem-row">
+          <span class="mem-key">Problematic Dimensions</span>
+          <div id="mem-problems" class="tag-row"></div>
+        </div>
+        <div class="mem-row">
+          <span class="mem-key">Action Counts</span>
+          <div id="mem-actions" class="tag-row"></div>
+        </div>
+        <div class="mem-row">
+          <span class="mem-key">Trajectory Path</span>
+          <span class="mem-val" id="mem-trajectory" style="font-size:11px;word-break:break-all;font-family:monospace">—</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Discovery Pack -->
+    <div class="pack-card" id="pack-card" style="display:none">
+      <div class="pack-hd">
+        <span class="check">✓</span>
+        <span class="lbl">Discovery Pack Ready</span>
+      </div>
+      <div class="pack-body">
+        <pre id="pack-text"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT: RADAR + EVENTS ────────────────────────────────────────── -->
+  <div class="sidebar sidebar-right">
+    <div class="radar-section">
+      <div class="panel-hd" style="background:none;border:none;padding:0 4px 8px">15D Radar</div>
+      <canvas id="radar-canvas" width="288" height="268"></canvas>
+    </div>
+    <div class="events-section">
+      <div class="events-hd">Live Events</div>
+      <div id="events-list">
+        <div class="ev-empty">Waiting for quest to start…</div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /.layout -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════════════════════════════
+// PRISM Frontend — Socket.IO + D3 + Canvas Radar
+// ═══════════════════════════════════════════════════════════════════════════
+
+const socket = io();
+let currentQuestId = null;
+let treeData = null;
+
+// ─── Quest Control ─────────────────────────────────────────────────────────
+
+function startQuest() {
+  const topic = document.getElementById('topic-input').value.trim();
+  if (!topic) return alert('Please enter a research topic.');
+  const n_rollouts = parseInt(document.getElementById('rollouts-input').value) || 4;
+  const max_depth  = parseInt(document.getElementById('depth-input').value) || 3;
+
+  document.getElementById('start-btn').disabled = true;
+  setStatus('starting…', 'running');
+  clearEvents();
+  hideCards();
+  clearTree();
+  treeData = null;
+
+  socket.emit('start_quest', { topic, n_rollouts, max_depth });
+}
+
+socket.on('quest_created', d => {
+  currentQuestId = d.quest_id;
+  setStatus('running', 'running');
+  document.getElementById('empty-hint').style.display = 'none';
+  addEvent('quest.start', 'rollout', `id=${d.quest_id}`);
+});
+
+socket.on('mcts_event', d => {
+  const dotClass = dotClassForKind(d.kind);
+  addEvent(d.kind, dotClass, formatDetail(d));
+
+  if (d.node) updateCards(d.node.state);
+  if (d.tree) renderTree(d.tree);
+  if (d.kind === 'evaluate.complete' && d.node) {
+    updateCards(d.node.state);
+    renderRadar(d.node.state);
+  }
+  if (d.kind === 'rollout.complete' && d.tree) {
+    const best = bestLeaf(d.tree);
+    if (best) renderRadar(best.state);
+  }
+});
+
+socket.on('quest_done', d => {
+  setStatus('done ✓', 'done');
+  document.getElementById('start-btn').disabled = false;
+  if (d.tree) renderTree(d.tree);
+  if (d.discovery_pack) {
+    document.getElementById('pack-text').textContent = d.discovery_pack;
+    document.getElementById('pack-card').style.display = 'block';
+  }
+  const best = bestLeaf(d.tree);
+  if (best) { updateCards(best.state); renderRadar(best.state); }
+  addEvent('quest.done', 'done', 'Discovery Pack ready');
+});
+
+socket.on('quest_error', d => {
+  setStatus('error', 'error');
+  document.getElementById('start-btn').disabled = false;
+  addEvent('quest.error', 'error', d.error || 'Unknown error');
+});
+
+socket.on('error', d => addEvent('error', 'error', d.message || ''));
+
+// ─── Status ────────────────────────────────────────────────────────────────
+
+function setStatus(text, cls) {
+  const el = document.getElementById('status-badge');
+  el.textContent = text;
+  el.className = cls || '';
+}
+
+// ─── Cards ─────────────────────────────────────────────────────────────────
+
+function updateCards(state) {
+  if (!state) return;
+  updateComp('p', state.problem || {});
+  updateComp('m', state.method || {});
+  updateComp('e', state.experiment || {});
+  updateMemory(state.memory || {});
+}
+
+function updateComp(prefix, comp) {
+  if (!comp || !comp.text) return;
+
+  document.getElementById('card-' + prefix).style.display = 'block';
+  document.getElementById(prefix + '-text').textContent = comp.text;
+
+  // Rationale
+  const rat = comp.rationale || '';
+  const ratWrap = document.getElementById(prefix + '-rationale-wrap');
+  if (rat) {
+    document.getElementById(prefix + '-rationale').textContent = rat;
+    ratWrap.style.display = 'block';
+  } else {
+    ratWrap.style.display = 'none';
+  }
+
+  // Scores
+  const scores = comp.scores || {};
+  const vals = Object.values(scores);
+  const mean = vals.length ? (vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1) : '—';
+  const meanEl = document.getElementById(prefix + '-mean');
+  meanEl.textContent = mean !== '—' ? mean + ' / 10' : '—';
+  // Color the mean badge
+  if (mean !== '—') {
+    const v = parseFloat(mean);
+    meanEl.style.color     = v >= 8 ? 'var(--green)' : v >= 5 ? 'var(--amber)' : 'var(--red)';
+    meanEl.style.borderColor = v >= 8 ? '#6ee7b7' : v >= 5 ? '#fcd34d' : '#fca5a5';
+  }
+
+  const row = document.getElementById(prefix + '-scores');
+  row.innerHTML = Object.entries(scores).map(([d, v]) => {
+    const cls = v >= 8 ? 'hi' : v >= 5 ? 'mid' : 'lo';
+    return `<span class="score-pill ${cls}"><span class="dim">${d.slice(0,3)}</span> <span>${v}</span></span>`;
+  }).join('');
+
+  // Detail sections
+  const detailEl = document.getElementById(prefix + '-details');
+  let html = '';
+
+  const kc = comp.key_challenges || [];
+  const st = comp.technical_steps || [];
+  const bl = comp.baselines || [];
+  const ds = comp.datasets || [];
+  const mt = comp.metrics || [];
+  const ab = comp.ablations || [];
+  const refs = comp.references || [];
+
+  if (kc.length)   html += buildList('Key Challenges', kc, 'ul');
+  if (st.length)   html += buildList('Technical Steps', st, 'ol');
+  if (bl.length)   html += buildTags('Baselines', bl);
+  if (ds.length)   html += buildList('Datasets', ds, 'ul');
+  if (mt.length)   html += buildTags('Metrics', mt);
+  if (ab.length)   html += buildList('Ablation Studies', ab, 'ul');
+  if (refs.length) html += buildRefs(refs);
+
+  detailEl.innerHTML = html;
+}
+
+function buildList(label, items, tag) {
+  const lis = items.map(i => `<li>${i}</li>`).join('');
+  return `<div><span class="section-lbl">${label}</span><${tag} class="detail-list">${lis}</${tag}></div>`;
+}
+
+function buildTags(label, items) {
+  const tags = items.map(i => `<span class="tag">${i}</span>`).join('');
+  return `<div><span class="section-lbl">${label}</span><div class="tag-row">${tags}</div></div>`;
+}
+
+function buildRefs(refs) {
+  const items = refs.map(r => `
+    <li class="ref-item">
+      <div class="ref-cite">${r.citation || ''}</div>
+      ${r.relevance ? `<div class="ref-rel">${r.relevance}</div>` : ''}
+    </li>`).join('');
+  return `<div><span class="section-lbl">References</span><ul class="ref-list">${items}</ul></div>`;
+}
+
+function updateMemory(mem) {
+  document.getElementById('memory-card').style.display = 'block';
+  document.getElementById('mem-query').textContent = mem.last_query || '—';
+
+  const problems = mem.problematic_aspects || [];
+  document.getElementById('mem-problems').innerHTML = problems.length
+    ? problems.map(p => `<span class="tag" style="border-color:#fca5a5;color:var(--red);background:var(--red-l)">${p}</span>`).join('')
+    : '<span style="color:var(--text3);font-size:12px">none</span>';
+
+  const ac = mem.action_count || {};
+  document.getElementById('mem-actions').innerHTML = Object.entries(ac).length
+    ? Object.entries(ac).map(([k, v]) => `<span class="tag">${k.replace(/_/g,' ')} ×${v}</span>`).join('')
+    : '<span style="color:var(--text3);font-size:12px">none</span>';
+
+  const traj = mem.trajectory_path || [];
+  document.getElementById('mem-trajectory').textContent = traj.length ? traj.join(' → ') : '—';
+}
+
+function hideCards() {
+  ['p', 'm', 'e'].forEach(p => {
+    document.getElementById('card-' + p).style.display = 'none';
+  });
+  document.getElementById('memory-card').style.display = 'none';
+  document.getElementById('pack-card').style.display = 'none';
+  document.getElementById('empty-hint').style.display = 'flex';
+}
+
+// ─── D3 MCTS Tree ──────────────────────────────────────────────────────────
+
+const NODE_W = 150, NODE_H = 52, H_GAP = 20, V_GAP = 80;
+
+function renderTree(root) {
+  treeData = root;
+  const nodes = [];
+  layoutTree(root, 0, { x: 0 }, nodes, null);
+  if (!nodes.length) return;
+
+  const svgW = Math.max(...nodes.map(n => n.x)) + NODE_W + 24;
+  const svgH = Math.max(...nodes.map(n => n.y)) + NODE_H + 32;
+
+  const svg = d3.select('#tree-svg').attr('width', svgW).attr('height', svgH);
+  svg.selectAll('*').remove();
+
+  const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
+
+  // Edges
+  svg.selectAll('path.edge').data(nodes.filter(n => n.parent)).enter().append('path')
+    .attr('class', 'edge')
+    .attr('d', n => {
+      const px = byId[n.parent].x + NODE_W / 2, py = byId[n.parent].y + NODE_H;
+      const cx = n.x + NODE_W / 2, cy = n.y;
+      const my = (py + cy) / 2;
+      return `M${px},${py} C${px},${my} ${cx},${my} ${cx},${cy}`;
+    })
+    .attr('fill', 'none')
+    .attr('stroke', '#d0d6e2')
+    .attr('stroke-width', 1.5);
+
+  // Node groups
+  const g = svg.selectAll('g.tree-node').data(nodes).enter().append('g')
+    .attr('class', 'tree-node')
+    .attr('transform', n => `translate(${n.x},${n.y})`)
+    .style('cursor', 'pointer')
+    .on('click', (_, n) => {
+      const node = findNode(treeData, n.id);
+      if (node) { updateCards(node.state); renderRadar(node.state); }
+      // Highlight selected
+      svg.selectAll('g.tree-node rect').attr('stroke', '#e4e8ef').attr('stroke-width', 1);
+      d3.select(_.currentTarget).select('rect').attr('stroke', '#4f46e5').attr('stroke-width', 2);
+    });
+
+  // Card background
+  g.append('rect')
+    .attr('width', NODE_W).attr('height', NODE_H)
+    .attr('rx', 8)
+    .attr('fill', '#ffffff')
+    .attr('stroke', '#e4e8ef')
+    .attr('stroke-width', 1);
+
+  // Left accent bar by score
+  g.append('rect')
+    .attr('width', 4).attr('height', NODE_H).attr('rx', 2)
+    .attr('fill', n => n.score >= 8 ? '#059669' : n.score >= 5 ? '#d97706' : '#dc2626');
+
+  // Action label
+  g.append('text')
+    .attr('x', 12).attr('y', 17)
+    .attr('font-size', 10).attr('font-weight', 600)
+    .attr('fill', '#111827')
+    .text(n => (n.action || 'init').replace(/_/g, ' '));
+
+  // Depth + visits
+  g.append('text')
+    .attr('x', 12).attr('y', 31)
+    .attr('font-size', 9).attr('fill', '#9ca3af')
+    .text(n => `d${n.depth}  ·  v${n.visits}`);
+
+  // Score badge
+  g.append('rect')
+    .attr('x', NODE_W - 46).attr('y', NODE_H - 22).attr('width', 40).attr('height', 16)
+    .attr('rx', 8)
+    .attr('fill', n => n.score >= 8 ? '#d1fae5' : n.score >= 5 ? '#fef3c7' : '#fee2e2');
+
+  g.append('text')
+    .attr('x', NODE_W - 26).attr('y', NODE_H - 11)
+    .attr('font-size', 9).attr('font-weight', 700).attr('text-anchor', 'middle')
+    .attr('fill', n => n.score >= 8 ? '#059669' : n.score >= 5 ? '#d97706' : '#dc2626')
+    .text(n => n.score.toFixed(1));
+}
+
+function layoutTree(node, depth, cursor, out, parent) {
+  const score = meanStateScore(node.state || {});
+  if (!node.children || !node.children.length) {
+    out.push({ id: node.id, x: cursor.x, y: depth * V_GAP + 10, parent, score, action: node.action, depth, visits: node.visits || 0 });
+    cursor.x += NODE_W + H_GAP;
+    return;
+  }
+  const startX = cursor.x;
+  node.children.forEach(c => layoutTree(c, depth + 1, cursor, out, node.id));
+  const endX = cursor.x - H_GAP - NODE_W;
+  out.push({ id: node.id, x: (startX + endX) / 2, y: depth * V_GAP + 10, parent, score, action: node.action, depth, visits: node.visits || 0 });
+}
+
+function meanStateScore(state) {
+  const vals = ['problem', 'method', 'experiment'].flatMap(c => Object.values((state[c] || {}).scores || {}));
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+}
+
+function findNode(tree, id) {
+  if (!tree) return null;
+  if (tree.id === id) return tree;
+  for (const c of (tree.children || [])) { const h = findNode(c, id); if (h) return h; }
+  return null;
+}
+
+function bestLeaf(tree) {
+  if (!tree) return null;
+  let best = tree, bestS = meanStateScore(tree.state || {});
+  const stack = [...(tree.children || [])];
+  while (stack.length) {
+    const n = stack.pop();
+    const s = meanStateScore(n.state || {});
+    if (s > bestS) { best = n; bestS = s; }
+    stack.push(...(n.children || []));
+  }
+  return best;
+}
+
+function clearTree() { d3.select('#tree-svg').selectAll('*').remove(); }
+
+// ─── 15D Radar Chart ───────────────────────────────────────────────────────
+
+const DIMS = ['novelty', 'feasibility', 'clarity', 'grounding', 'impact'];
+const COMP_COLORS = {
+  problem:    { stroke: '#059669', fill: '#05966920' },
+  method:     { stroke: '#d97706', fill: '#d9770620' },
+  experiment: { stroke: '#7c3aed', fill: '#7c3aed20' },
+};
+const DIM_LABELS = ['nov', 'fea', 'cla', 'gro', 'imp'];
+
+function renderRadar(state) {
+  const canvas = document.getElementById('radar-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2 - 8, R = Math.min(cx, cy) - 36;
+  ctx.clearRect(0, 0, W, H);
+
+  const n = DIMS.length;
+  const ang = i => (Math.PI * 2 * i / n) - Math.PI / 2;
+  const pt  = (r, i) => [cx + r * Math.cos(ang(i)), cy + r * Math.sin(ang(i))];
+
+  // Background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid rings (2,4,6,8,10)
+  [2, 4, 6, 8, 10].forEach((ring, ri) => {
+    const r = R * ring / 10;
+    ctx.beginPath();
+    DIMS.forEach((_, i) => {
+      const [x, y] = pt(r, i);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.strokeStyle = ri === 4 ? '#d0d6e2' : '#e4e8ef';
+    ctx.lineWidth = ri === 4 ? 1 : 0.7;
+    ctx.stroke();
+    // Ring label
+    ctx.fillStyle = '#d0d6e2';
+    ctx.font = '8px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(ring, cx + 2, cy - r - 2);
+  });
+
+  // Spokes + dimension labels
+  DIMS.forEach((dim, i) => {
+    const [x, y] = pt(R, i);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(x, y);
+    ctx.strokeStyle = '#e4e8ef';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // Labels
+    const [lx, ly] = pt(R + 18, i);
+    ctx.fillStyle = '#4b5563';
+    ctx.font = '10px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(DIM_LABELS[i], lx, ly + 3.5);
+  });
+
+  // Component polygons
+  Object.entries(COMP_COLORS).forEach(([comp, colors]) => {
+    const scores = (state[comp] || {}).scores || {};
+    if (!Object.keys(scores).length) return;
+    ctx.beginPath();
+    DIMS.forEach((dim, i) => {
+      const s = (scores[dim] || 0) / 10;
+      const [x, y] = pt(R * s, i);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = colors.fill;
+    ctx.fill();
+    ctx.strokeStyle = colors.stroke;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // Dot on each vertex
+    DIMS.forEach((dim, i) => {
+      const s = (scores[dim] || 0) / 10;
+      const [x, y] = pt(R * s, i);
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = colors.stroke;
+      ctx.fill();
+    });
+  });
+
+  // Legend
+  const lgY = H - 14;
+  let lgX = 8;
+  Object.entries(COMP_COLORS).forEach(([comp, colors]) => {
+    ctx.fillStyle = colors.stroke;
+    ctx.fillRect(lgX, lgY - 7, 8, 8);
+    ctx.fillStyle = '#4b5563';
+    ctx.font = '9.5px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillText(comp.slice(0, 4), lgX + 11, lgY);
+    lgX += 68;
+  });
+}
+
+// ─── Events Log ────────────────────────────────────────────────────────────
+
+function dotClassForKind(kind) {
+  if (!kind) return 'rollout';
+  if (kind.startsWith('init'))      return 'init';
+  if (kind.startsWith('rollout'))   return 'rollout';
+  if (kind.startsWith('select'))    return 'select';
+  if (kind.startsWith('expand'))    return 'expand';
+  if (kind.startsWith('evaluate'))  return 'evaluate';
+  if (kind.startsWith('backprop'))  return 'backprop';
+  if (kind.startsWith('quest.done') || kind === 'quest.done') return 'done';
+  if (kind.includes('error'))       return 'error';
+  return 'rollout';
+}
+
+function addEvent(kind, dotCls, detail) {
+  const list = document.getElementById('events-list');
+  const empty = list.querySelector('.ev-empty');
+  if (empty) empty.remove();
+
+  const ts = new Date().toTimeString().slice(0, 8);
+  const div = document.createElement('div');
+  div.className = 'ev';
+  div.innerHTML = `
+    <div class="ev-dot ${dotCls || 'rollout'}"></div>
+    <div class="ev-content">
+      <div class="ev-kind">${kind}</div>
+      ${detail ? `<div class="ev-detail">${detail}</div>` : ''}
+    </div>
+    <div class="ev-ts">${ts}</div>`;
+  list.appendChild(div);
+  list.scrollTop = list.scrollHeight;
+}
+
+function formatDetail(d) {
+  const parts = [];
+  if (d.rollout !== undefined) parts.push(`rollout ${d.rollout}`);
+  if (d.action)                parts.push(d.action.replace(/_/g, ' '));
+  if (d.mean_15d !== undefined) parts.push(`15D avg: ${d.mean_15d}`);
+  if (d.reward !== undefined)  parts.push(`reward: ${d.reward}`);
+  if (d.node_id)               parts.push(`node: ${d.node_id}`);
+  if (d.error)                 parts.push(`⚠ ${d.error}`);
+  return parts.join(' · ');
+}
+
+function clearEvents() {
+  document.getElementById('events-list').innerHTML = '<div class="ev-empty">Quest started — waiting for events…</div>';
+}
+
+// Init radar on load with empty state placeholder
+window.addEventListener('load', () => {
+  const canvas = document.getElementById('radar-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const cx = canvas.width / 2, cy = canvas.height / 2 - 8, R = Math.min(cx, cy) - 36;
+  const ang = i => (Math.PI * 2 * i / 5) - Math.PI / 2;
+  [2, 4, 6, 8, 10].forEach(ring => {
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const r = R * ring / 10;
+      const x = cx + r * Math.cos(ang(i)), y = cy + r * Math.sin(ang(i));
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.strokeStyle = '#e4e8ef'; ctx.lineWidth = 0.7; ctx.stroke();
+  });
+  for (let i = 0; i < 5; i++) {
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + R * Math.cos(ang(i)), cy + R * Math.sin(ang(i)));
+    ctx.strokeStyle = '#e4e8ef'; ctx.lineWidth = 1; ctx.stroke();
+    const lx = cx + (R + 18) * Math.cos(ang(i)), ly = cy + (R + 18) * Math.sin(ang(i));
+    ctx.fillStyle = '#9ca3af'; ctx.font = '10px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(['nov','fea','cla','gro','imp'][i], lx, ly + 3.5);
+  }
+});
+</script>
+</body>
+</html>

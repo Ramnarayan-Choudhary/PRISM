@@ -1,0 +1,32 @@
+[
+  {
+    "domain": "AI / CS",
+    "topic": "Sample-efficient reinforcement learning for scientific Python code generation with small models",
+    "rollouts": 6,
+    "depth": 3
+  },
+  {
+    "domain": "Biology",
+    "topic": "Physics-informed graph neural networks for protein-ligand binding affinity prediction on low-homology targets",
+    "rollouts": 6,
+    "depth": 3
+  },
+  {
+    "domain": "Physics",
+    "topic": "Data-driven closure models for turbulent channel flow under mesh-coarsening constraints",
+    "rollouts": 5,
+    "depth": 3
+  },
+  {
+    "domain": "Mathematics",
+    "topic": "Automated theorem-proving assistants that suggest lemma chains from natural-language conjectures in combinatorics",
+    "rollouts": 4,
+    "depth": 3
+  },
+  {
+    "domain": "Systems / HPC",
+    "topic": "Energy-aware scheduling for heterogeneous GPU clusters running mixed training and inference scientific workloads",
+    "rollouts": 5,
+    "depth": 3
+  }
+]

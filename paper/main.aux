@@ -1,0 +1,104 @@
+\relax 
+\bibstyle{acl_natbib}
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{lu2024iris}
+\citation{openai2023gpt4}
+\citation{si2024can}
+\citation{lu2024iris}
+\citation{kocsis2006uct}
+\citation{baek2024researchagent}
+\providecommand \oddpage@label [2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\newlabel{sec:intro}{{1}{1}{Introduction}{section.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Selected work overview.}{1}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Failure mode 1: unstructured state.}{1}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Failure mode 2: memoryless scalar evaluation.}{1}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Contributions.}{1}{section*.4}\protected@file@percent }
+\citation{yao2023tree}
+\citation{schmidhuber2024aiscientist}
+\citation{baek2024researchagent}
+\citation{shinn2023reflexion}
+\citation{si2024can}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{section.2}\protected@file@percent }
+\newlabel{sec:related}{{2}{2}{Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}The PRISM System}{2}{section.3}\protected@file@percent }
+\newlabel{sec:system}{{3}{2}{The PRISM System}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Tripartite Object: Typed State Representation}{2}{subsection.3.1}\protected@file@percent }
+\newlabel{sec:tripartite}{{3.1}{2}{Tripartite Object: Typed State Representation}{subsection.3.1}{}}
+\newlabel{eq:value}{{1}{2}{Tripartite Object: Typed State Representation}{equation.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Expansion actions.}{2}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Trajectory Memory}{2}{subsection.3.2}\protected@file@percent }
+\newlabel{sec:memory}{{3.2}{2}{Trajectory Memory}{subsection.3.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}15-Dimensional Parallel Validation}{2}{subsection.3.3}\protected@file@percent }
+\newlabel{sec:15d}{{3.3}{2}{15-Dimensional Parallel Validation}{subsection.3.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces \textbf  {PRISM Architecture.} \textit  {Top:} Three-step MCTS rollout pipeline: (1)~\textsc  {ProblemAgent} initialises the root and UCT selects branches ($c{=}\sqrt  {2}$); (2)~six memory-guided actions expand the tree and 15 concurrent threads evaluate; (3)~rewards are backpropagated ($\gamma {=}0.9$) and the best-scoring leaf is returned as the Discovery Pack $S^*$. \textit  {Bottom left (Pillar 1):} Each node stores a Tripartite Object $\{P,M,E\}$ with typed text, 5D scores, and component-specific fields. \textit  {Bottom centre (Pillar 2):} Trajectory Memory caches \texttt  {problematic\_aspects} (FIFO\,8; scores ${\leq }6$ flagged), \texttt  {action\_count} (cap $k{=}3$), and \texttt  {trajectory\_path}, restoring Markovian transitions. \textit  {Bottom right (Pillar 3):} The 15D Validator ThreadPool dispatches all $5{\times }3{=}15$ GPT-4o calls concurrently ($4.8\!\to \!1.4$\,s, $3.4{\times }$ speedup); low scores trigger \texttt  {problematic\_aspects} flags that guide the next expansion. }}{3}{figure.caption.5}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:architecture}{{1}{3}{\textbf {PRISM Architecture.} \textit {Top:} Three-step MCTS rollout pipeline: (1)~\textsc {ProblemAgent} initialises the root and UCT selects branches ($c{=}\sqrt {2}$); (2)~six memory-guided actions expand the tree and 15 concurrent threads evaluate; (3)~rewards are backpropagated ($\gamma {=}0.9$) and the best-scoring leaf is returned as the Discovery Pack $S^*$. \textit {Bottom left (Pillar 1):} Each node stores a Tripartite Object $\{P,M,E\}$ with typed text, 5D scores, and component-specific fields. \textit {Bottom centre (Pillar 2):} Trajectory Memory caches \texttt {problematic\_aspects} (FIFO\,8; scores ${\leq }6$ flagged), \texttt {action\_count} (cap $k{=}3$), and \texttt {trajectory\_path}, restoring Markovian transitions. \textit {Bottom right (Pillar 3):} The 15D Validator ThreadPool dispatches all $5{\times }3{=}15$ GPT-4o calls concurrently ($4.8\!\to \!1.4$\,s, $3.4{\times }$ speedup); low scores trigger \texttt {problematic\_aspects} flags that guide the next expansion}{figure.caption.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces 15D validation latency over three fully-populated rounds. At serial speed, four rollouts at depth 3 require ${\approx }58$\,s of evaluation alone; parallelisation reduces this to ${\approx }17$\,s.}}{3}{table.caption.7}\protected@file@percent }
+\newlabel{tab:timing}{{1}{3}{15D validation latency over three fully-populated rounds. At serial speed, four rollouts at depth 3 require ${\approx }58$\,s of evaluation alone; parallelisation reduces this to ${\approx }17$\,s}{table.caption.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Experiments}{3}{section.4}\protected@file@percent }
+\newlabel{sec:experiments}{{4}{3}{Experiments}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Setup}{3}{subsection.4.1}\protected@file@percent }
+\newlabel{sec:setup}{{4.1}{3}{Setup}{subsection.4.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Per-component mean score (P=blue, M=orange, E=green) vs.\ MCTS depth. Missing segments: component not yet generated. Quest A: E:F=4 at D2 is flagged to Trajectory Memory; D3 selects \texttt  {refine\_experiment}, recovering E:F to 9. Quest D: M:G drops (10$\to $5) when \texttt  {refine\_method} trades citation depth for broader feasibility, while E continues rising (9.2).}}{3}{figure.caption.8}\protected@file@percent }
+\newlabel{fig:progress}{{2}{3}{Per-component mean score (P=blue, M=orange, E=green) vs.\ MCTS depth. Missing segments: component not yet generated. Quest A: E:F=4 at D2 is flagged to Trajectory Memory; D3 selects \texttt {refine\_experiment}, recovering E:F to 9. Quest D: M:G drops (10$\to $5) when \texttt {refine\_method} trades citation depth for broader feasibility, while E continues rising (9.2)}{figure.caption.8}{}}
+\@writefile{lof}{\contentsline {subfigure}{\numberline{(a)}{\ignorespaces {\relax \fontsize {9}{10pt}\selectfont Quest A — T1}}}{3}{subfigure.2.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {subfigure}{\numberline{(b)}{\ignorespaces {\relax \fontsize {9}{10pt}\selectfont Quest D — T2}}}{3}{subfigure.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Score Progression and Targeted Refinement}{3}{subsection.4.2}\protected@file@percent }
+\newlabel{sec:progression}{{4.2}{3}{Score Progression and Targeted Refinement}{subsection.4.2}{}}
+\citation{lu2024iris}
+\citation{baek2024researchagent}
+\bibdata{references}
+\bibcite{baek2024researchagent}{{1}{2024}{{Baek et~al.}}{{Baek, Jauhar, Cucerzan, and Hwang}}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Human Evaluation}{4}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:human}{{4.3}{4}{Human Evaluation}{subsection.4.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Ablation Study}{4}{section.5}\protected@file@percent }
+\newlabel{sec:ablation}{{5}{4}{Ablation Study}{section.5}{}}
+\@writefile{toc}{\contentsline {paragraph}{A1: Memory-guided vs.\ random action selection.}{4}{section*.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{A2: Parallel vs.\ serial evaluation.}{4}{section*.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{A3: 15D structured vs.\ scalar reward.}{4}{section*.11}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Ablation results (Quest A). ``No memory'': $V(S)$ is D2 baseline. ``No 15D'': single holistic score; no per-dimension signal for targeted action selection.}}{4}{table.caption.12}\protected@file@percent }
+\newlabel{tab:ablation}{{2}{4}{Ablation results (Quest A). ``No memory'': $V(S)$ is D2 baseline. ``No 15D'': single holistic score; no per-dimension signal for targeted action selection}{table.caption.12}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Conclusion}{4}{section.6}\protected@file@percent }
+\newlabel{sec:conclusion}{{6}{4}{Conclusion}{section.6}{}}
+\bibcite{kocsis2006uct}{{2}{2006}{{Kocsis and Szepesv{\'a}ri}}{{}}}
+\bibcite{schmidhuber2024aiscientist}{{3}{2024{a}}{{Lu et~al.}}{{Lu, Lu, Lange, Foerster, Clune, and Ha}}}
+\bibcite{lu2024iris}{{4}{2024{b}}{{Lu et~al.}}{{Lu, Zhao et~al.}}}
+\bibcite{openai2023gpt4}{{5}{2023}{{OpenAI}}{{}}}
+\bibcite{shinn2023reflexion}{{6}{2023}{{Shinn et~al.}}{{Shinn, Cassano, Labash, Gopalan, Narasimhan, and Yao}}}
+\bibcite{si2024can}{{7}{2024}{{Si et~al.}}{{Si, Yang, and Hashimoto}}}
+\bibcite{yao2023tree}{{8}{2023}{{Yao et~al.}}{{Yao, Yu, Zhao, Shafran, Griffiths, Cao, and Narasimhan}}}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Tripartite Object JSON Schema}{5}{appendix.A}\protected@file@percent }
+\newlabel{app:schema}{{A}{5}{Tripartite Object JSON Schema}{appendix.A}{}}
+\@writefile{loa}{\contentsline {algocf}{\numberline {1}{\ignorespaces PRISM MCTS}}{5}{algocf.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B}PRISM Algorithm}{6}{appendix.B}\protected@file@percent }
+\newlabel{app:algo}{{B}{6}{PRISM Algorithm}{appendix.B}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C}System Comparison}{6}{appendix.C}\protected@file@percent }
+\newlabel{app:syscompare}{{C}{6}{System Comparison}{appendix.C}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Architectural comparison. ``Partial'' for ResearchAgent: implicit field separation without typed schema enforcement.}}{6}{table.caption.15}\protected@file@percent }
+\newlabel{tab:syscompare}{{3}{6}{Architectural comparison. ``Partial'' for ResearchAgent: implicit field separation without typed schema enforcement}{table.caption.15}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {D}Full Experimental Results}{6}{appendix.D}\protected@file@percent }
+\newlabel{app:fullresults}{{D}{6}{Full Experimental Results}{appendix.D}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Aggregate $V(S)$ at each depth. Quests B and C did not reach D3 within $n{=}4$ rollouts. $^\dagger $T1 mean at D3 from Quest A only.}}{6}{table.caption.16}\protected@file@percent }
+\newlabel{tab:allquests}{{4}{6}{Aggregate $V(S)$ at each depth. Quests B and C did not reach D3 within $n{=}4$ rollouts. $^\dagger $T1 mean at D3 from Quest A only}{table.caption.16}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E}Full 15D Score Matrices}{6}{appendix.E}\protected@file@percent }
+\newlabel{app:heatmaps}{{E}{6}{Full 15D Score Matrices}{appendix.E}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Quest A, D2 heatmap. M:G=4 (flagged D1) and E:F=4 (flagged D2) both appear in \texttt  {problematic\_aspects}; E:F is the higher-priority flag, driving D3 action selection.}}{6}{table.caption.18}\protected@file@percent }
+\newlabel{fig:heatA}{{6}{6}{Quest A, D2 heatmap. M:G=4 (flagged D1) and E:F=4 (flagged D2) both appear in \texttt {problematic\_aspects}; E:F is the higher-priority flag, driving D3 action selection}{table.caption.18}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Quest D, D2 heatmap. Near-uniformly high scores; M:F=6 is the only borderline cell. The factual-consistency topic rewards Grounding (M:G=10), resulting in fewer flags and a smoother trajectory.}}{6}{table.caption.19}\protected@file@percent }
+\newlabel{fig:heatD}{{7}{6}{Quest D, D2 heatmap. Near-uniformly high scores; M:F=6 is the only borderline cell. The factual-consistency topic rewards Grounding (M:G=10), resulting in fewer flags and a smoother trajectory}{table.caption.19}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F}Trajectory Memory Trace — Quest A}{6}{appendix.F}\protected@file@percent }
+\newlabel{app:memtrace}{{F}{6}{Trajectory Memory Trace — Quest A}{appendix.F}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Trajectory Memory state at each depth in Quest A. At D2, \texttt  {experiment:feasibility} (E:F=4) is the highest-priority flag; D3 selects \texttt  {refine\_experiment}, injects the flag as system-prompt context, and repairs E:F from 4 to 9. \texttt  {method:grounding} persists and would drive \texttt  {refine\_method} if $n>4$.}}{6}{table.caption.20}\protected@file@percent }
+\newlabel{tab:memtrace}{{8}{6}{Trajectory Memory state at each depth in Quest A. At D2, \texttt {experiment:feasibility} (E:F=4) is the highest-priority flag; D3 selects \texttt {refine\_experiment}, injects the flag as system-prompt context, and repairs E:F from 4 to 9. \texttt {method:grounding} persists and would drive \texttt {refine\_method} if $n>4$}{table.caption.20}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {G}Full Human Evaluation — Both Raters}{6}{appendix.G}\protected@file@percent }
+\newlabel{app:humanfull}{{G}{6}{Full Human Evaluation — Both Raters}{appendix.G}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Per-cell scores, Quest A D3: both raters and automated validator. Inter-rater $r_{12}{=}0.89$; human-auto $r{=}0.82$ (60 cells, all quests). Largest gap: Method Clarity (R1=R2=5 vs.\ Auto=6)—raters penalised under-specified implementation steps more severely than the rubric text implies.}}{6}{table.caption.21}\protected@file@percent }
+\newlabel{tab:humanfull}{{9}{6}{Per-cell scores, Quest A D3: both raters and automated validator. Inter-rater $r_{12}{=}0.89$; human-auto $r{=}0.82$ (60 cells, all quests). Largest gap: Method Clarity (R1=R2=5 vs.\ Auto=6)—raters penalised under-specified implementation steps more severely than the rubric text implies}{table.caption.21}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Full 15D score matrices for Quests A and D. N=Novelty, F=Feasibility, C=Clarity, G=Grounding, I=Impact; — = component not yet generated. \colorbox {lowred!30}{\textbf  {Red}}: score $\leq \!4$, flagged to Trajectory Memory. \colorbox {morange!25}{\textbf  {Orange}}: score $\leq \!6$, borderline flagged. \colorbox {highgreen!30}{\textbf  {Green}}: recovered by targeted \texttt  {ref\_E}.}}{7}{table.caption.17}\protected@file@percent }
+\newlabel{tab:trajectories}{{5}{7}{Full 15D score matrices for Quests A and D. N=Novelty, F=Feasibility, C=Clarity, G=Grounding, I=Impact; — = component not yet generated. \colorbox {lowred!30}{\textbf {Red}}: score $\leq \!4$, flagged to Trajectory Memory. \colorbox {morange!25}{\textbf {Orange}}: score $\leq \!6$, borderline flagged. \colorbox {highgreen!30}{\textbf {Green}}: recovered by targeted \texttt {ref\_E}}{table.caption.17}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Pairwise D3 vs.\ D0 preference, per rater, component, and quest. Cohen's $\kappa {=}0.75$ (substantial inter-rater agreement). Experiment components: unanimous D3 preference across both raters and all four quests (4/4 each).}}{7}{table.caption.22}\protected@file@percent }
+\newlabel{tab:humanpref}{{10}{7}{Pairwise D3 vs.\ D0 preference, per rater, component, and quest. Cohen's $\kappa {=}0.75$ (substantial inter-rater agreement). Experiment components: unanimous D3 preference across both raters and all four quests (4/4 each)}{table.caption.22}{}}
+\gdef \@abspage@last{7}

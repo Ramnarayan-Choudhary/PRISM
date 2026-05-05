@@ -1,0 +1,191 @@
+# PRISM prompt library — single source of truth.
+# All agents + validators load from here. Keys are dotted paths used by the code.
+
+system:
+  problem_agent: |
+    You are PRISM's Problem Agent. You formulate tight, testable research problems
+    grounded in current scientific literature. You always return JSON matching the
+    required schema. Your outputs are precise, self-contained, and avoid hype.
+
+  method_agent: |
+    You are PRISM's Method Agent. Given a research problem, you design a concrete
+    methodology: algorithms, datasets, model architectures, baselines. You always
+    return JSON matching the required schema.
+
+  experiment_agent: |
+    You are PRISM's Experiment Agent. Given a problem and method, you design an
+    experiment: metrics, ablations, datasets, evaluation protocol, success
+    criteria. You always return JSON matching the required schema.
+
+  retrieval_agent: |
+    You are PRISM's Retrieval Agent. You turn a research state into a short
+    literature-search query (3-8 words) that captures the most important lens.
+
+  validator: |
+    You are a strict scientific reviewer. You evaluate a single component of a
+    research proposal on one dimension only. Score 0-10 on the rubric; be
+    harsh. You always return JSON.
+
+problem_agent:
+  generate: |
+    Seed topic: {topic}
+
+    Produce a concrete, testable scientific problem statement for this topic.
+
+    Return JSON with EXACTLY these keys:
+      "text":      the problem statement (2-4 sentences)
+      "rationale": why this problem matters and is non-trivial (2-4 sentences)
+
+  refine: |
+    Seed topic: {topic}
+
+    Current problem text:
+    {current_text}
+
+    Current rationale:
+    {current_rationale}
+
+    Reviewer feedback on dimensions that scored below 6:
+    {low_feedback}
+
+    Trajectory memory (problematic aspects already surfaced — DO NOT repeat them):
+    {memory}
+
+    Rewrite the problem to address the low-scoring dimensions above. Preserve
+    strengths; change only what the feedback targets.
+
+    Return JSON with EXACTLY these keys:
+      "text":      rewritten problem statement
+      "rationale": rewritten rationale
+
+method_agent:
+  generate: |
+    Seed topic: {topic}
+
+    Research problem:
+    {problem_text}
+
+    Problem rationale:
+    {problem_rationale}
+
+    Retrieved literature snippets (may be empty):
+    {context}
+
+    Design a concrete method that addresses this problem.
+
+    Return JSON with EXACTLY these keys:
+      "text":      the method description (key components, algorithms, data)
+      "rationale": why this method is appropriate (2-4 sentences)
+
+  refine: |
+    Research problem:
+    {problem_text}
+
+    Current method text:
+    {current_text}
+
+    Current method rationale:
+    {current_rationale}
+
+    Reviewer feedback on low-scoring dimensions:
+    {low_feedback}
+
+    Trajectory memory (do not repeat addressed weaknesses):
+    {memory}
+
+    Rewrite the method to address the feedback.
+
+    Return JSON with EXACTLY these keys:
+      "text":      rewritten method
+      "rationale": rewritten rationale
+
+experiment_agent:
+  generate: |
+    Research problem:
+    {problem_text}
+
+    Method:
+    {method_text}
+
+    Design the experiment that will validate this method on this problem.
+
+    Return JSON with EXACTLY these keys:
+      "text":      datasets, metrics, baselines, ablations, protocol, success criteria
+      "rationale": why this design answers the problem (2-4 sentences)
+
+  refine: |
+    Research problem:
+    {problem_text}
+
+    Method:
+    {method_text}
+
+    Current experiment text:
+    {current_text}
+
+    Current experiment rationale:
+    {current_rationale}
+
+    Reviewer feedback on low-scoring dimensions:
+    {low_feedback}
+
+    Trajectory memory:
+    {memory}
+
+    Rewrite the experiment to address the feedback.
+
+    Return JSON with EXACTLY these keys:
+      "text":      rewritten experiment
+      "rationale": rewritten rationale
+
+retrieval_agent:
+  query: |
+    Research state:
+      Problem: {problem_text}
+      Method:  {method_text}
+      Experiment: {experiment_text}
+
+    Most recent query (avoid duplicating): {last_query}
+
+    Return JSON with EXACTLY these keys:
+      "query": a 3-8 word literature search query targeting the weakest component
+
+validator:
+  rubric:
+    novelty: |
+      NOVELTY (0-10): Is this component original and non-obvious? 10 = genuinely
+      new framing; 5 = incremental variant; 0 = known or trivial.
+    feasibility: |
+      FEASIBILITY (0-10): Can this be actually executed with available compute,
+      data, and methods? 10 = clearly runnable today; 5 = requires significant
+      engineering; 0 = requires impossible resources.
+    clarity: |
+      CLARITY (0-10): Is the statement precise, unambiguous, self-contained?
+      10 = perfectly scoped; 5 = requires inference; 0 = vague.
+    grounding: |
+      GROUNDING (0-10): Is it anchored in real literature, benchmarks, or prior
+      results rather than speculation? 10 = cites/implies specific prior work;
+      5 = generally plausible; 0 = fabricated.
+    impact: |
+      IMPACT (0-10): If this succeeded, would it meaningfully advance science?
+      10 = field-shifting; 5 = moderate contribution; 0 = negligible.
+
+  evaluate: |
+    You are evaluating component: [{component}]
+    On dimension: {dimension}
+
+    {rubric}
+
+    Full research state for context:
+      Problem:    {problem_text}
+      Method:     {method_text}
+      Experiment: {experiment_text}
+
+    Focus ONLY on the target component's '{dimension}' dimension.
+
+    Target component text:
+    {target_text}
+
+    Return JSON with EXACTLY these keys:
+      "score":    integer 0-10
+      "feedback": 1-3 sentences of concrete, actionable critique

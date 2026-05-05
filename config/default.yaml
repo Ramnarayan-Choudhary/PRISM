@@ -1,0 +1,43 @@
+# PRISM default configuration.
+# Override per-run via CLI flags or by copying this file to config/local.yaml.
+
+mcts:
+  n_rollouts: 4           # simulations per quest
+  max_depth: 3            # hard cap on tree depth (terminal)
+  c_uct: 1.414            # sqrt(2) — classic UCT exploration constant
+  discount_factor: 0.9    # reward attenuation during back-propagation
+  max_action_count: 3     # per-action cap inside trajectory memory
+  low_score_threshold: 6  # dims below this become problematic_aspects
+  seed: null              # set an int for deterministic runs
+
+# Relative importance of each validation dimension when
+# reducing the 15-D matrix to a scalar reward. Must sum > 0.
+dim_weights:
+  novelty:     1.0
+  feasibility: 1.0
+  clarity:     0.5
+  grounding:   1.0
+  impact:      1.0
+
+llm:
+  model: "gpt-4o"
+  temperature_generator: 0.7
+  temperature_validator: 0.2
+  temperature_retrieval: 0.3
+  max_retries: 4
+  request_timeout_s: 60
+
+validators:
+  max_workers: 15         # 3 components × 5 dimensions, fully parallel
+
+retrieval:
+  enabled: true           # flip to false to skip Semantic Scholar calls
+  max_results: 5
+  timeout_s: 20
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+  cors_origins:
+    - "http://localhost:3000"
+    - "http://127.0.0.1:3000"

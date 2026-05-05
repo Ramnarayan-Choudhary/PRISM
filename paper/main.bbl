@@ -1,0 +1,62 @@
+\begin{thebibliography}{8}
+\providecommand{\natexlab}[1]{#1}
+
+\bibitem[{Baek et~al.(2024)Baek, Jauhar, Cucerzan, and
+  Hwang}]{baek2024researchagent}
+Jinheon Baek, Sujay~Kumar Jauhar, Silviu Cucerzan, and Sung~Ju Hwang. 2024.
+\newblock {ResearchAgent}: Iterative research idea generation over scientific
+  literature with large language models.
+\newblock In \emph{Proceedings of the 62nd Annual Meeting of the Association
+  for Computational Linguistics}, pages 1--20.
+
+\bibitem[{Kocsis and Szepesv{\'a}ri(2006)}]{kocsis2006uct}
+Levente Kocsis and Csaba Szepesv{\'a}ri. 2006.
+\newblock Bandit based monte-carlo planning.
+\newblock In \emph{Proceedings of the 17th European Conference on Machine
+  Learning}, pages 282--293.
+
+\bibitem[{Lu et~al.(2024{\natexlab{a}})Lu, Lu, Lange, Foerster, Clune, and
+  Ha}]{schmidhuber2024aiscientist}
+Chris Lu, Cong Lu, Robert~Tjarko Lange, Jakob Foerster, Jeff Clune, and David
+  Ha. 2024{\natexlab{a}}.
+\newblock The {AI} scientist: Towards fully automated open-ended scientific
+  discovery.
+\newblock In \emph{arXiv preprint arXiv:2408.06292}.
+
+\bibitem[{Lu et~al.(2024{\natexlab{b}})Lu, Zhao et~al.}]{lu2024iris}
+Yilun Lu, Xinyu Zhao, and 1 others. 2024{\natexlab{b}}.
+\newblock {IRIS}: Ideation via iterative research through incremental search.
+\newblock In \emph{Proceedings of the 2024 Conference on Empirical Methods in
+  Natural Language Processing}.
+\newblock MCTS-based research ideation with raw-text state representation.
+
+\bibitem[{{OpenAI}(2023)}]{openai2023gpt4}
+{OpenAI}. 2023.
+\newblock {GPT-4} technical report.
+\newblock Technical report, OpenAI.
+
+\bibitem[{Shinn et~al.(2023)Shinn, Cassano, Labash, Gopalan, Narasimhan, and
+  Yao}]{shinn2023reflexion}
+Noah Shinn, Federico Cassano, Beck Labash, Ashwin Gopalan, Karthik Narasimhan,
+  and Shunyu Yao. 2023.
+\newblock Reflexion: Language agents with verbal reinforcement learning.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~36.
+
+\bibitem[{Si et~al.(2024)Si, Yang, and Hashimoto}]{si2024can}
+Chenglei Si, Diyi Yang, and Tatsunori Hashimoto. 2024.
+\newblock Can {LLMs} generate novel research ideas? {A} large-scale human study
+  with 100+ {NLP} researchers.
+\newblock In \emph{Proceedings of the 62nd Annual Meeting of the Association
+  for Computational Linguistics}.
+
+\bibitem[{Yao et~al.(2023)Yao, Yu, Zhao, Shafran, Griffiths, Cao, and
+  Narasimhan}]{yao2023tree}
+Shunyu Yao, Dian Yu, Jeffrey Zhao, Izhak Shafran, Tom Griffiths, Yuan Cao, and
+  Karthik Narasimhan. 2023.
+\newblock Tree of thoughts: Deliberate problem solving with large language
+  models.
+\newblock In \emph{Advances in Neural Information Processing Systems},
+  volume~36.
+
+\end{thebibliography}
